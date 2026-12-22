@@ -1,0 +1,45 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ArbScope Ultra 2.2</title><style>
+:root{color-scheme:dark;--bg:#090d16;--panel:#111827;--line:#263247;--muted:#91a0b8;--green:#36d399;--red:#fb7185}
+*{box-sizing:border-box}body{margin:0;background:#090d16;color:#edf3ff;font:15px system-ui,Arial}main{max-width:1100px;margin:auto;padding:18px}
+h1{font-size:25px;margin:0}.muted{color:var(--muted)}.top,.controls{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.pill{color:var(--green);border:1px solid #245a4b;border-radius:20px;padding:6px 10px;font-size:12px}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:20px 0}.card,.panel{background:#111827;border:1px solid var(--line);border-radius:14px;padding:15px;margin-bottom:13px}
+.k{font-size:12px;color:var(--muted)}.v{font-size:24px;font-weight:700;margin-top:5px}.good{color:var(--green)}.bad{color:var(--red)}
+button{background:#315ee8;color:white;border:0;border-radius:10px;padding:11px 16px;font-weight:700}button:disabled{opacity:.5}
+input{background:#0b1220;color:white;border:1px solid var(--line);padding:10px;border-radius:8px;width:90px}
+.exgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}.ex{background:#0b1423;border:1px solid var(--line);padding:10px;border-radius:9px;font-size:12px}
+table{width:100%;border-collapse:collapse;margin-top:12px;font-size:13px}td,th{text-align:left;padding:10px 7px;border-bottom:1px solid var(--line)}th{color:var(--muted)}
+.note{font-size:12px;color:var(--muted);line-height:1.6}@media(max-width:650px){.cards{grid-template-columns:1fr}.exgrid{grid-template-columns:repeat(2,1fr)}}
+</style></head><body><main>
+<div class="top"><div><h1>ArbScope Ultra 2.2</h1><div class="muted">Triangular spot arbitrage · isolated exchange scans</div></div><span class="pill">SPOT ONLY · NO ORDERS</span></div>
+<div class="cards"><div class="card"><div class="k">Starting capital</div><div class="v" id="capital">$100.00</div></div><div class="card"><div class="k">Profitable routes</div><div class="v" id="count">—</div></div><div class="card"><div class="k">Best estimated net profit</div><div class="v good" id="best">$—</div></div></div>
+<div class="panel"><div class="controls"><label class="muted">Minimum net profit $ <input id="min" type="number" min="0" step=".05" value=".50"></label><button id="scan">Scan exchanges</button><span class="muted" id="status">Ready</span></div>
+<div class="exgrid" id="exchanges"></div><p class="note">Paused: Binance (HTTP 451) · WEEX (HTTP 504). Enabled: MEXC, Bitget, OKX.</p></div>
+<div class="panel"><b>Profitable routes only</b><div style="overflow-x:auto"><table><thead><tr><th>Exchange</th><th>Route</th><th>Pairs</th><th>Net profit</th><th>Net %</th></tr></thead><tbody id="rows"><tr><td colspan="5" class="muted">Press Scan exchanges.</td></tr></tbody></table></div></div>
+<p class="note">The scanner evaluates a limited set of cycles and uses public order-book snapshots. It may miss opportunities. Fees are estimates from exchange market metadata, not your personal account fee tier. It does not fully validate precision, minimum order amounts, fee currency or sequential execution risk. A displayed route is not guaranteed profit. Do not trade without independently checking all three legs.</p>
+</main><script>
+const $=x=>document.getElementById(x), exchanges=['mexc','bitget','okx'];
+const fmt=n=>'$'+Number(n).toFixed(4);
+async function scan(){
+ const btn=$('scan');btn.disabled=true;btn.textContent='Scanning…';$('status').textContent='Starting…';
+ $('rows').innerHTML='<tr><td colspan="5" class="muted">Scanning enabled exchanges…</td></tr>';
+ let results=[],all=[],min=Math.max(0,Number($('min').value)||0);
+ try{
+  for(const id of exchanges){
+   $('status').textContent='Scanning '+id.toUpperCase()+'…';
+   try{
+    const r=await fetch('/api/scan?exchange='+id+'&min='+encodeURIComponent(min),{cache:'no-store'});
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    const d=await r.json();results.push(...d.exchanges);all.push(...d.opportunities);
+   }catch(e){results.push({exchange:id,status:'error',reason:e.message,opportunities:[]});}
+   $('exchanges').innerHTML=results.map(x=>`<div class="ex"><b>${x.exchange.toUpperCase()}</b><div class="${x.status==='ok'?'good':'bad'}">${x.status==='ok'?'OK · '+x.markets+' markets':x.reason||x.status}</div><div class="muted">${x.cyclesFound||0} cycles · ${x.routesEvaluated||0} evaluated · ${x.booksLoaded||0} books</div></div>`).join('');
+  }
+  all.sort((a,b)=>b.profitUsd-a.profitUsd);$('capital').textContent=fmt(100);$('count').textContent=all.length;$('best').textContent=all.length?fmt(all[0].profitUsd):'$0.0000';
+  $('rows').innerHTML=all.length?all.map(x=>`<tr><td>${x.exchange}</td><td>${x.route}</td><td>${x.pairs.join('<br>')}</td><td class="good">${fmt(x.profitUsd)}</td><td class="good">${x.profitPct.toFixed(3)}%</td></tr>`).join(''):'<tr><td colspan="5" class="muted">No route passed the selected net-profit threshold.</td></tr>';
+  $('status').textContent='Finished · '+new Date().toLocaleTimeString();
+ }catch(e){$('status').textContent='Scan error: '+e.message}
+ finally{btn.disabled=false;btn.textContent='Scan exchanges'}
+}
+$('scan').addEventListener('click',scan);
+</script></body></html>
